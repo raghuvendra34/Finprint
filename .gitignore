@@ -1,0 +1,8 @@
+.DS_Store
+.aws-sam/
+finprint-api/target/
+finprint-api/dist/
+finprint-web/node_modules/
+finprint-web/dist/
+*.env
+.env

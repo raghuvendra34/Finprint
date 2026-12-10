@@ -1,0 +1,57 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: FinPrint - $0 Serverless FinTech + GenAI Stack (Java 21 ARM64 + SnapStart + DynamoDB)
+
+Parameters:
+  GeminiApiKey:
+    Type: String
+    NoEcho: true
+    Default: ''
+  CorsOrigins:
+    Type: String
+    Default: '*'
+
+Resources:
+  ReportsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      AttributeDefinitions: [{ AttributeName: id, AttributeType: S }]
+      KeySchema: [{ AttributeName: id, KeyType: HASH }]
+      ProvisionedThroughput: { ReadCapacityUnits: 5, WriteCapacityUnits: 5 }
+      TimeToLiveSpecification: { AttributeName: expiresAt, Enabled: true }
+
+  FinPrintFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: finprint-api/dist/
+      Handler: run.sh
+      Runtime: java21
+      Architectures: [arm64]
+      MemorySize: 1024
+      Timeout: 25
+      AutoPublishAlias: live
+      SnapStart: { ApplyOn: PublishedVersions }
+      Layers:
+        - !Sub arn:aws:lambda:${AWS::Region}:753240598075:layer:LambdaAdapterLayerArm64:30
+      FunctionUrlConfig:
+        AuthType: NONE
+      Policies:
+        - DynamoDBCrudPolicy: { TableName: !Ref ReportsTable }
+      Environment:
+        Variables:
+          AWS_LAMBDA_EXEC_WRAPPER: /opt/bootstrap
+          AWS_LWA_READINESS_CHECK_PATH: /api/v1/health
+          GEMINI_API_KEY: !Ref GeminiApiKey
+          FINPRINT_DDB_TABLE: !Ref ReportsTable
+          FINPRINT_CORS_ORIGINS: !Ref CorsOrigins
+
+  FinPrintLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${FinPrintFunction}
+      RetentionInDays: 14
+
+Outputs:
+  ApiUrl:
+    Description: HTTPS Lambda Function URL (set as VITE_API_URL in AWS Amplify)
+    Value: !GetAtt FinPrintFunctionUrl.FunctionUrl
